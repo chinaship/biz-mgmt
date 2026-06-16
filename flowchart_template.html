@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流程图模板 — 自由绘制</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Microsoft YaHei", "SimHei", sans-serif; background: #f0f2f5; color: #1a1a2e; display: flex; height: 100vh; overflow: hidden; user-select: none; }
+
+/* ── Toolbar ── */
+.toolbar {
+  width: 220px; min-width: 220px; background: #1a1a2e; color: #fff;
+  display: flex; flex-direction: column; padding: 14px; gap: 6px; overflow-y: auto;
+}
+.toolbar h2 { font-size: 14px; font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; color: #e8e8e8; }
+.toolbar .section { margin-bottom: 6px; }
+.toolbar .section-title {
+  font-size: 10px; color: #889; text-transform: uppercase; letter-spacing: 1px;
+  margin-bottom: 4px; border-bottom: 1px solid #2d2d44; padding-bottom: 3px;
+}
+.toolbar button, .toolbar .shape-btn {
+  background: #2d2d44; color: #ddd; border: none; border-radius: 6px; padding: 6px 10px;
+  font-size: 12px; cursor: pointer; width: 100%; text-align: center; transition: background 0.12s; margin-bottom: 3px;
+}
+.toolbar button:hover { background: #3d3d55; }
+.toolbar button.danger { background: #5a1a2e; }
+.toolbar button.danger:hover { background: #7a2a3e; }
+.toolbar button.primary { background: #1e5a7a; }
+.toolbar button.primary:hover { background: #2e7aa0; }
+.toolbar button.success { background: #1e6a3a; }
+.toolbar button.success:hover { background: #2e8a4a; }
+
+.shape-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+}
+.shape-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 4px !important; font-size: 10px !important; line-height: 1.2;
+  min-height: 48px; justify-content: center;
+}
+.shape-btn svg { flex-shrink: 0; }
+.shape-btn:hover { background: #3d3d55; }
+
+/* ── Canvas ── */
+.canvas-wrap {
+  flex: 1; overflow: auto; padding: 20px; position: relative; background: #e2e5ea;
+}
+.canvas-inner {
+  min-height: 100%; display: flex; align-items: flex-start; justify-content: flex-start;
+}
+#canvas-container {
+  position: relative; background: #fff; border-radius: 8px; box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+  width: 1100px; min-height: 780px; overflow: hidden;
+}
+#canvas-container.drag-over { outline: 2px dashed #4fc3f7; outline-offset: -2px; }
+
+/* ── Nodes ── */
+.node {
+  position: absolute; cursor: move; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 12px; line-height: 1.3; color: #263238;
+  background: #fff; min-width: 40px; min-height: 28px;
+  transition: box-shadow 0.12s; word-break: break-word;
+  padding: 6px 10px;
+}
+.node:hover { box-shadow: 0 0 0 2px #4fc3f7; z-index: 5; }
+.node.selected { box-shadow: 0 0 0 2px #1565c0, 0 2px 12px rgba(21,101,192,0.2); z-index: 6; }
+.node .n-label { pointer-events: none; width: 100%; }
+.node .n-del {
+  position: absolute; top: -8px; right: -8px; width: 18px; height: 18px;
+  background: #e53935; color: #fff; border: 2px solid #fff; border-radius: 50%;
+  font-size: 10px; line-height: 14px; text-align: center; cursor: pointer;
+  display: none; z-index: 10;
+}
+.node:hover .n-del, .node.selected .n-del { display: block; }
+
+/* shape-specific */
+.node-shape-process { border: 2px solid #455a64; border-radius: 4px; background: #e8edf0; }
+.node-shape-startend { border: 2px solid #2e7d32; border-radius: 28px; background: #e8f5e9; }
+.node-shape-decision { border: 2px solid #e65100; border-radius: 0; background: #fff3e0; transform: rotate(45deg); }
+.node-shape-decision .n-label { transform: rotate(-45deg); }
+.node-shape-document { border: 2px solid #1565c0; background: #e3f2fd; border-radius: 4px 0 4px 4px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+.node-shape-database { border: 2px solid #6a1b9a; background: #f3e5f5; border-radius: 50% / 20% 20% 80% 80%; }
+.node-shape-subprocess { border: 2px solid #37474f; background: #eceff1; border-radius: 4px; border-left-width: 6px; }
+.node-shape-delay { border: 2px solid #bf360c; background: #fbe9e7; border-radius: 4px; }
+.node-shape-disk { border: 2px solid #4e342e; background: #efebe9; border-radius: 8px; }
+
+/* ── SVG connections ── */
+#connections-svg {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+}
+#connections-svg .conn-path { pointer-events: stroke; cursor: pointer; }
+#connections-svg .conn-path:hover { stroke: #4fc3f7 !important; stroke-width: 3 !important; }
+#connections-svg .conn-hitarea {
+  pointer-events: stroke; cursor: pointer; stroke: transparent; stroke-width: 12;
+}
+
+/* ── Status bar ── */
+.status-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 14px; background: #f5f6f8; border-top: 1px solid #d0d5dc;
+  font-size: 11px; color: #888; position: absolute; bottom: 0; left: 0; right: 0;
+  z-index: 20; pointer-events: none;
+}
+
+/* ── Modal ── */
+.modal-overlay {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.35); z-index: 1000; align-items: center; justify-content: center;
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: #fff; border-radius: 10px; padding: 24px; min-width: 360px; max-width: 500px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.18);
+}
+.modal h3 { margin-bottom: 12px; font-size: 16px; }
+.modal label { display: block; font-size: 13px; margin: 8px 0 4px; color: #555; }
+.modal input, .modal select, .modal textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid #bbb; border-radius: 6px;
+  font-size: 13px; font-family: inherit;
+}
+.modal .actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+.modal .actions button { padding: 7px 18px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.modal .actions .btn-cancel { background: #e0e0e0; color: #333; }
+.modal .actions .btn-confirm { background: #1565c0; color: #fff; }
+
+/* ── Color picker row ── */
+.color-row { display: flex; gap: 4px; margin: 4px 0; flex-wrap: wrap; }
+.color-swatch {
+  width: 24px; height: 24px; border-radius: 4px; cursor: pointer;
+  border: 2px solid transparent; transition: border 0.1s;
+}
+.color-swatch:hover { border-color: #333; }
+.color-swatch.active { border-color: #1565c0; }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  body { flex-direction: column; }
+  .toolbar { width: 100%; min-width: unset; flex-direction: row; flex-wrap: wrap; padding: 10px; max-height: 160px; overflow-y: auto; }
+  .toolbar h2 { width: 100%; font-size: 13px; }
+  .toolbar .section { flex: 1; min-width: 100px; }
+  .shape-grid { grid-template-columns: repeat(4, 1fr); }
+  #canvas-container { width: 100%; min-height: 500px; }
+}
+
+/* ── Legend / template info overlay ── */
+.template-watermark {
+  position: absolute; bottom: 36px; right: 14px; font-size: 10px; color: #ccc; z-index: 1; pointer-events: none;
+  letter-spacing: 1px;
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <h2>流程图模板</h2>
+
+  <div class="section">
+    <div class="section-title">图形</div>
+    <div class="shape-grid">
+      <div class="shape-btn" draggable="true" data-shape="startend" title="开始/结束">
+        <svg width="28" height="20" viewBox="0 0 28 20"><rect x="2" y="2" width="24" height="16" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/></svg>
+        <span>开始/结束</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="process" title="处理/操作">
+        <svg width="28" height="20" viewBox="0 0 28 20"><rect x="2" y="2" width="24" height="16" rx="2" fill="#e8edf0" stroke="#455a64" stroke-width="1.5"/></svg>
+        <span>处理</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="decision" title="判断/决策">
+        <svg width="28" height="28" viewBox="0 0 28 28"><polygon points="14,2 26,14 14,26 2,14" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/></svg>
+        <span>决策</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="document" title="文档">
+        <svg width="28" height="22" viewBox="0 0 28 22"><polygon points="2,2 26,2 26,18 20,20 2,20" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/></svg>
+        <span>文档</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="database" title="数据库">
+        <svg width="28" height="20" viewBox="0 0 28 20"><ellipse cx="14" cy="4" rx="12" ry="3" fill="#f3e5f5" stroke="#6a1b9a" stroke-width="1.5"/><path d="M2 4 L2 16 C2 18 6 19 14 19 C22 19 26 18 26 16 L26 4" fill="none" stroke="#6a1b9a" stroke-width="1.5"/></svg>
+        <span>数据库</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="subprocess" title="子流程/预定义">
+        <svg width="28" height="20" viewBox="0 0 28 20"><rect x="2" y="2" width="24" height="16" rx="2" fill="#eceff1" stroke="#37474f" stroke-width="1.5"/><line x1="6" y1="2" x2="6" y2="18" stroke="#37474f" stroke-width="2"/></svg>
+        <span>子流程</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="delay" title="等待/延迟">
+        <svg width="28" height="20" viewBox="0 0 28 20"><rect x="3" y="2" width="22" height="16" rx="2" fill="#fbe9e7" stroke="#bf360c" stroke-width="1.5"/><polygon points="3,2 9,10 3,18" fill="#fbe9e7" stroke="#bf360c" stroke-width="1.5"/></svg>
+        <span>等待</span>
+      </div>
+      <div class="shape-btn" draggable="true" data-shape="disk" title="存储">
+        <svg width="28" height="20" viewBox="0 0 28 20"><rect x="2" y="2" width="24" height="16" rx="6" fill="#efebe9" stroke="#4e342e" stroke-width="1.5"/><circle cx="20" cy="10" r="3" fill="none" stroke="#4e342e" stroke-width="1"/></svg>
+        <span>存储</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">操作</div>
+    <button class="primary" onclick="addConnectingMode()">&#10132; 连线模式</button>
+    <button onclick="editSelectedNode()">&#9998; 编辑文字</button>
+    <button class="danger" onclick="deleteSelectedNode()">&#10005; 删除选中</button>
+    <button onclick="clearAll()">&#128465; 清空画布</button>
+  </div>
+
+  <div class="section" style="margin-top:auto;">
+    <div class="section-title">导出</div>
+    <button class="success" onclick="exportPNG()">&#128248; 导出PNG</button>
+    <button onclick="showJSON()">&#128218; 导出JSON</button>
+    <button onclick="document.getElementById('loadInput').click()">&#128196; 导入JSON</button>
+    <input type="file" id="loadInput" accept=".json" style="display:none" onchange="loadJSON(event)">
+    <button onclick="loadSample()">&#128196; 加载示例</button>
+  </div>
+</div>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <div class="canvas-inner">
+    <div id="canvas-container">
+      <svg id="connections-svg"></svg>
+      <div class="template-watermark">流程图模板 v1.0</div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3>编辑节点</h3>
+    <label>文字内容</label>
+    <textarea id="editText" rows="3" placeholder="输入节点文字..."></textarea>
+    <label>背景颜色</label>
+    <div class="color-row" id="colorRow"></div>
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal('editModal')">取消</button>
+      <button class="btn-confirm" onclick="confirmEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- JSON modal -->
+<div class="modal-overlay" id="jsonModal">
+  <div class="modal">
+    <h3>JSON 数据</h3>
+    <textarea id="jsonData" rows="10" style="font-family:Consolas,monospace;font-size:11px;" readonly></textarea>
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal('jsonModal')">关闭</button>
+      <button class="btn-confirm" onclick="copyJSON()">复制</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  Data
+// ═══════════════════════════════════════════════════════════════
+let nodes = [];
+let connections = [];
+let nextId = 0;
+let selectedNodeId = null;
+let connectingMode = false;
+let connectFromId = null;
+
+const NODE_W = 120;
+const NODE_H = 48; // base; some shapes may differ
+
+const COLORS = [
+  '#e8edf0', '#e8f5e9', '#e3f2fd', '#fff3e0', '#f3e5f5',
+  '#e0f7fa', '#fbe9e7', '#efebe9', '#f1f8e9', '#fce4ec',
+  '#fff9c4', '#e1f5fe', '#ede7f6', '#f5f5f5', '#ffe0b2'
+];
+
+// ═══════════════════════════════════════════════════════════════
+//  Core functions
+// ═══════════════════════════════════════════════════════════════
+function uid() { return 'n' + (nextId++); }
+
+function addNode(shape, x, y, text, color) {
+  const id = uid();
+  const w = shape === 'decision' ? 90 : NODE_W;
+  const h = shape === 'decision' ? 90 : (shape === 'startend' ? 38 : NODE_H);
+  const node = { id, shape, x, y, w, h, text: text || '节点', color: color || '#e8edf0' };
+  nodes.push(node);
+  render();
+  return node;
+}
+
+function removeNode(id) {
+  nodes = nodes.filter(n => n.id !== id);
+  connections = connections.filter(c => c.from !== id && c.to !== id);
+  if (selectedNodeId === id) selectedNodeId = null;
+  render();
+}
+
+function addConnection(fromId, toId) {
+  if (fromId === toId) return;
+  if (connections.some(c => c.from === fromId && c.to === toId)) return;
+  connections.push({ from: fromId, to: toId });
+  render();
+}
+
+function getNode(id) { return nodes.find(n => n.id === id); }
+
+// ═══════════════════════════════════════════════════════════════
+//  Render
+// ═══════════════════════════════════════════════════════════════
+function render() {
+  const container = document.getElementById('canvas-container');
+  // Remove old nodes (keep svg + watermark)
+  const existing = container.querySelectorAll('.node');
+  existing.forEach(el => el.remove());
+
+  // Draw nodes
+  nodes.forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'node node-shape-' + n.shape;
+    if (selectedNodeId === n.id) el.classList.add('selected');
+    el.dataset.id = n.id;
+    el.style.left = n.x + 'px';
+    el.style.top = n.y + 'px';
+    el.style.width = n.w + 'px';
+    el.style.height = n.h + 'px';
+    el.style.background = n.color || '#e8edf0';
+
+    // Label
+    const label = document.createElement('div');
+    label.className = 'n-label';
+    label.textContent = n.text;
+    el.appendChild(label);
+
+    // Delete btn
+    const del = document.createElement('div');
+    del.className = 'n-del';
+    del.textContent = 'x';
+    del.addEventListener('click', e => { e.stopPropagation(); removeNode(n.id); });
+    el.appendChild(del);
+
+    // Click to select
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      selectedNodeId = n.id;
+      render();
+      if (connectingMode && connectFromId && connectFromId !== n.id) {
+        addConnection(connectFromId, n.id);
+        connectingMode = false; connectFromId = null;
+        document.querySelector('.toolbar .primary').textContent = '\u27a1 连线模式';
+      }
+    });
+    // Double click to edit
+    el.addEventListener('dblclick', e => {
+      e.stopPropagation();
+      selectedNodeId = n.id;
+      openEditModal();
+    });
+
+    // Drag
+    enableDrag(el);
+
+    container.appendChild(el);
+  });
+
+  drawConnections();
+  updateStatus();
+}
+
+function drawConnections() {
+  const svg = document.getElementById('connections-svg');
+  const container = document.getElementById('canvas-container');
+  svg.setAttribute('width', container.scrollWidth);
+  svg.setAttribute('height', container.scrollHeight);
+  svg.innerHTML = '';
+
+  connections.forEach((conn, ci) => {
+    const fromN = getNode(conn.from);
+    const toN = getNode(conn.to);
+    if (!fromN || !toN) return;
+
+    // Calculate anchor points (center of edges)
+    const fromCX = fromN.x + fromN.w / 2;
+    const fromCY = fromN.y + fromN.h / 2;
+    const toCX = toN.x + toN.w / 2;
+    const toCY = toN.y + toN.h / 2;
+
+    // Determine best exit/entry sides
+    const dx = toCX - fromCX;
+    const dy = toCY - fromCY;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+
+    let x1, y1, x2, y2;
+    let fromSide, toSide;
+
+    if (absDx > absDy) {
+      // horizontal dominant
+      if (dx > 0) {
+        x1 = fromN.x + fromN.w; y1 = fromCY;
+        x2 = toN.x; y2 = toCY;
+        fromSide = 'right'; toSide = 'left';
+      } else {
+        x1 = fromN.x; y1 = fromCY;
+        x2 = toN.x + toN.w; y2 = toCY;
+        fromSide = 'left'; toSide = 'right';
+      }
+    } else {
+      // vertical dominant
+      if (dy > 0) {
+        x1 = fromCX; y1 = fromN.y + fromN.h;
+        x2 = toCX; y2 = toN.y;
+        fromSide = 'bottom'; toSide = 'top';
+      } else {
+        x1 = fromCX; y1 = fromN.y;
+        x2 = toCX; y2 = toN.y + toN.h;
+        fromSide = 'top'; toSide = 'bottom';
+      }
+    }
+
+    // Orthogonal routing: L-shaped or Z-shaped
+    let pathD;
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+
+    if (fromSide === 'right' || fromSide === 'left') {
+      if (toSide === 'left' || toSide === 'right') {
+        // Horizontal → Horizontal: 2-bend
+        pathD = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+      } else {
+        // Horizontal → Vertical: L
+        pathD = `M ${x1} ${y1} L ${x1} ${y2} L ${x2} ${y2}`;
+      }
+    } else {
+      if (toSide === 'top' || toSide === 'bottom') {
+        // Vertical → Vertical
+        pathD = `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`;
+      } else {
+        // Vertical → Horizontal: L
+        pathD = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+      }
+    }
+
+    // Path
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathD);
+    path.setAttribute('stroke', '#546e7a');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.classList.add('conn-path');
+    svg.appendChild(path);
+
+    // Hit area (wider invisible path)
+    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hit.setAttribute('d', pathD);
+    hit.setAttribute('stroke', 'transparent');
+    hit.setAttribute('stroke-width', '12');
+    hit.setAttribute('fill', 'none');
+    hit.classList.add('conn-hitarea');
+    hit.addEventListener('click', e => {
+      if (confirm('删除此连线？')) {
+        connections.splice(ci, 1);
+        render();
+      }
+    });
+    svg.appendChild(hit);
+
+    // Arrowhead
+    const arrowSize = 8;
+    const angle = Math.atan2(y2 - y1, x2 - x1) * (180 / Math.PI);
+    const ah = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    const aX = x2, aY = y2;
+    const pts = [
+      `${aX},${aY}`,
+      `${aX - arrowSize},${aY - arrowSize / 2}`,
+      `${aX - arrowSize},${aY + arrowSize / 2}`
+    ];
+    // Rotate
+    const cos = Math.cos(angle * Math.PI / 180);
+    const sin = Math.sin(angle * Math.PI / 180);
+    const cx = aX, cy = aY;
+    const rotPts = pts.map(p => {
+      const [px, py] = p.split(',').map(Number);
+      const rx = cx + (px - cx) * cos - (py - cy) * sin;
+      const ry = cy + (px - cx) * sin + (py - cy) * cos;
+      return `${rx.toFixed(1)},${ry.toFixed(1)}`;
+    });
+    ah.setAttribute('points', rotPts.join(' '));
+    ah.setAttribute('fill', '#546e7a');
+    svg.appendChild(ah);
+  });
+}
+
+function updateStatus() {
+  const bar = document.querySelector('.status-bar');
+  if (bar) {
+    const connStr = connectingMode ? ' 🔗 连线中...' : '';
+    bar.innerHTML = `<span>节点: ${nodes.length} | 连线: ${connections.length}${connStr}</span><span>拖拽图形到画布添加 · 双击编辑 · 点击连线可删除</span>`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Drag
+// ═══════════════════════════════════════════════════════════════
+function enableDrag(el) {
+  let isDragging = false, startX, startY, origX, origY;
+
+  el.addEventListener('mousedown', e => {
+    if (e.target.closest('.n-del')) return;
+    isDragging = true;
+    const n = getNode(el.dataset.id);
+    if (!n) return;
+    startX = e.clientX; startY = e.clientY;
+    origX = n.x; origY = n.y;
+    el.style.cursor = 'grabbing';
+    el.style.zIndex = 10;
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const n = getNode(el.dataset.id);
+    if (!n) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    n.x = Math.max(0, origX + dx);
+    n.y = Math.max(0, origY + dy);
+    el.style.left = n.x + 'px';
+    el.style.top = n.y + 'px';
+    drawConnections();
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    const n = getNode(el.dataset.id);
+    if (n) { el.style.cursor = 'move'; el.style.zIndex = ''; }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Drag from palette
+// ═══════════════════════════════════════════════════════════════
+document.querySelectorAll('.shape-btn[draggable]').forEach(btn => {
+  btn.addEventListener('dragstart', e => {
+    e.dataTransfer.setData('text/plain', btn.dataset.shape);
+    e.dataTransfer.effectAllowed = 'copy';
+  });
+});
+
+const canvas = document.getElementById('canvas-container');
+canvas.addEventListener('dragover', e => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  canvas.classList.add('drag-over');
+});
+canvas.addEventListener('dragleave', () => {
+  canvas.classList.remove('drag-over');
+});
+canvas.addEventListener('drop', e => {
+  e.preventDefault();
+  canvas.classList.remove('drag-over');
+  const shape = e.dataTransfer.getData('text/plain');
+  if (!shape) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left - 60;
+  const y = e.clientY - rect.top - 24;
+  addNode(shape, Math.max(0, x), Math.max(0, y), getDefaultText(shape), getDefaultColor(shape));
+});
+
+// Canvas click deselects
+canvas.addEventListener('click', e => {
+  if (e.target === canvas || e.target.id === 'connections-svg') {
+    selectedNodeId = null;
+    if (connectingMode) {
+      connectingMode = false; connectFromId = null;
+      document.querySelector('.toolbar .primary').textContent = '\u27a1 连线模式';
+    }
+    render();
+  }
+});
+
+function getDefaultText(shape) {
+  const map = {
+    startend: '开始',
+    process: '处理',
+    decision: '判断条件',
+    document: '文档',
+    database: '数据库',
+    subprocess: '子流程',
+    delay: '等待',
+    disk: '存储'
+  };
+  return map[shape] || '节点';
+}
+
+function getDefaultColor(shape) {
+  const map = {
+    startend: '#e8f5e9',
+    process: '#e8edf0',
+    decision: '#fff3e0',
+    document: '#e3f2fd',
+    database: '#f3e5f5',
+    subprocess: '#eceff1',
+    delay: '#fbe9e7',
+    disk: '#efebe9'
+  };
+  return map[shape] || '#e8edf0';
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Toolbar actions
+// ═══════════════════════════════════════════════════════════════
+function addConnectingMode() {
+  if (connectingMode) {
+    connectingMode = false; connectFromId = null;
+    document.querySelector('.toolbar .primary').textContent = '\u27a1 连线模式';
+    render();
+    return;
+  }
+  if (!selectedNodeId) {
+    alert('请先选中一个起始节点');
+    return;
+  }
+  connectingMode = true;
+  connectFromId = selectedNodeId;
+  document.querySelector('.toolbar .primary').textContent = '\u27a1 点击目标节点连线';
+  render();
+}
+
+function editSelectedNode() {
+  if (!selectedNodeId) { alert('请先选中一个节点'); return; }
+  openEditModal();
+}
+
+function deleteSelectedNode() {
+  if (!selectedNodeId) { return; }
+  if (confirm('删除选中节点及相连的连线？')) {
+    const id = selectedNodeId;
+    selectedNodeId = null;
+    removeNode(id);
+  }
+}
+
+function clearAll() {
+  if (nodes.length === 0) return;
+  if (!confirm('清空所有节点和连线？')) return;
+  nodes = []; connections = []; selectedNodeId = null; nextId = 0;
+  render();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Edit modal
+// ═══════════════════════════════════════════════════════════════
+function openEditModal() {
+  const n = getNode(selectedNodeId);
+  if (!n) return;
+  document.getElementById('editText').value = n.text;
+
+  // Color swatches
+  const row = document.getElementById('colorRow');
+  row.innerHTML = '';
+  COLORS.forEach(c => {
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (c === n.color ? ' active' : '');
+    sw.style.background = c;
+    sw.dataset.color = c;
+    sw.addEventListener('click', () => {
+      row.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+      sw.classList.add('active');
+    });
+    row.appendChild(sw);
+  });
+
+  document.getElementById('editModal').classList.add('active');
+}
+
+function confirmEdit() {
+  const n = getNode(selectedNodeId);
+  if (!n) return;
+  n.text = document.getElementById('editText').value || '节点';
+  const active = document.querySelector('#colorRow .color-swatch.active');
+  if (active) n.color = active.dataset.color;
+  closeModal('editModal');
+  render();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Export / Import
+// ═══════════════════════════════════════════════════════════════
+function exportPNG() {
+  const container = document.getElementById('canvas-container');
+  // Temporarily hide watermark
+  const wm = container.querySelector('.template-watermark');
+  if (wm) wm.style.display = 'none';
+
+  if (typeof html2canvas !== 'undefined') {
+    html2canvas(container, { scale: 2, backgroundColor: '#fff', useCORS: true })
+      .then(canvas => {
+        const a = document.createElement('a');
+        a.download = '流程图.png';
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+        if (wm) wm.style.display = '';
+      })
+      .catch(err => {
+        alert('导出失败: ' + err.message);
+        if (wm) wm.style.display = '';
+      });
+  } else {
+    // Fallback: embed using svg → canvas
+    alert('html2canvas 未加载，使用备用导出方式');
+    const svgData = `<svg xmlns="http://www.w3.org/2000/svg" width="${container.scrollWidth}" height="${container.scrollHeight}">
+      <rect width="100%" height="100%" fill="white"/>
+      <foreignObject width="100%" height="100%">
+        <div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;font-family:Microsoft YaHei,SimHei,sans-serif;position:relative;">
+          ${container.innerHTML}
+        </div>
+      </foreignObject>
+    </svg>`;
+    const blob = new Blob([svgData], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = '流程图.svg';
+    a.href = url;
+    a.click();
+    URL.revokeObjectURL(url);
+    if (wm) wm.style.display = '';
+  }
+}
+
+function showJSON() {
+  const data = { nodes, connections };
+  document.getElementById('jsonData').value = JSON.stringify(data, null, 2);
+  document.getElementById('jsonModal').classList.add('active');
+}
+
+function copyJSON() {
+  const ta = document.getElementById('jsonData');
+  ta.select();
+  navigator.clipboard.writeText(ta.value).then(() => {
+    alert('已复制到剪贴板');
+  }).catch(() => {
+    document.execCommand('copy');
+    alert('已复制');
+  });
+}
+
+function loadJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.nodes) {
+        nodes = data.nodes;
+        connections = data.connections || [];
+        selectedNodeId = null;
+        nextId = nodes.reduce((max, n) => {
+          const num = parseInt(n.id.replace('n', ''), 10);
+          return isNaN(num) ? max : Math.max(max, num + 1);
+        }, 0);
+        render();
+      }
+    } catch (err) {
+      alert('JSON 解析失败: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function loadSample() {
+  nodes = [];
+  connections = [];
+  nextId = 0;
+
+  // Create sample flowchart
+  const start = addNode('startend', 460, 20, '开始', '#e8f5e9');
+  const step1 = addNode('process', 440, 90, '录入采购申请', '#e8edf0');
+  const dec1 = addNode('decision', 445, 180, '部门审批?', '#fff3e0');
+  const step2 = addNode('process', 440, 290, '采购员询价比价', '#e3f2fd');
+  const step3 = addNode('document', 440, 370, '编制采购合同', '#e3f2fd');
+  const dec2 = addNode('decision', 445, 460, '重大合同?', '#fff3e0');
+  const step4 = addNode('subprocess', 120, 550, '法务审核', '#eceff1');
+  const step5 = addNode('subprocess', 300, 550, '财务审核', '#eceff1');
+  const step6 = addNode('subprocess', 480, 550, '总经理审批', '#eceff1');
+  const step7 = addNode('database', 440, 640, 'ERP录入\n合同信息', '#f3e5f5');
+  const end = addNode('startend', 460, 720, '结束', '#e8f5e9');
+  const reject = addNode('process', 160, 180, '退回修改', '#fbe9e7');
+
+  // Connections
+  connections = [
+    { from: start.id, to: step1.id },
+    { from: step1.id, to: dec1.id },
+    { from: dec1.id, to: step2.id },
+    { from: step2.id, to: step3.id },
+    { from: step3.id, to: dec2.id },
+    { from: dec2.id, to: step4.id },
+    { from: dec2.id, to: step7.id },
+    { from: step4.id, to: step5.id },
+    { from: step5.id, to: step6.id },
+    { from: step6.id, to: step7.id },
+    { from: step7.id, to: end.id },
+    { from: dec1.id, to: reject.id },
+    { from: reject.id, to: step1.id }
+  ];
+
+  render();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Utilities
+// ═══════════════════════════════════════════════════════════════
+function closeModal(id) {
+  document.getElementById(id).classList.remove('active');
+}
+
+function closeModals(e) {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+  }
+}
+document.addEventListener('keydown', closeModals);
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selectedNodeId) { deleteSelectedNode(); e.preventDefault(); }
+  }
+  if (e.key === 'e' && selectedNodeId) { openEditModal(); }
+  if (e.key === 'l') { addConnectingMode(); }
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  Init
+// ═══════════════════════════════════════════════════════════════
+// Add status bar
+document.addEventListener('DOMContentLoaded', () => {
+  const container = document.getElementById('canvas-container');
+  const bar = document.createElement('div');
+  bar.className = 'status-bar';
+  container.appendChild(bar);
+  loadSample();
+});
+</script>
+
+<!-- html2canvas loaded only if available -->
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+</body>
+</html>

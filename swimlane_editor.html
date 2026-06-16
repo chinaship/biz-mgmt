@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>泳道流程图编辑器（竖版）</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Microsoft YaHei", "SimHei", sans-serif; background: #f0f2f5; color: #1a1a2e; display: flex; height: 100vh; overflow: hidden; }
+.toolbar {
+  width: 240px; min-width: 240px; background: #1a1a2e; color: #fff;
+  display: flex; flex-direction: column; padding: 16px; gap: 8px; overflow-y: auto;
+}
+.toolbar h2 { font-size: 14px; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; color: #e8e8e8; }
+.toolbar .section { margin-bottom: 8px; }
+.toolbar .section-title { font-size: 11px; color: #889; text-transform: uppercase; margin-bottom: 4px; }
+.toolbar button {
+  background: #2d2d44; color: #ddd; border: none; border-radius: 6px; padding: 7px 12px;
+  font-size: 13px; cursor: pointer; width: 100%; text-align: center; transition: background 0.15s;
+}
+.toolbar button:hover { background: #3d3d55; }
+.toolbar button.danger { background: #5a1a2e; }
+.toolbar button.danger:hover { background: #7a2a3e; }
+.toolbar button.primary { background: #1e5a7a; }
+.toolbar button.primary:hover { background: #2e7aa0; }
+.canvas-wrap { flex: 1; overflow: auto; padding: 24px; position: relative; background: #e2e5ea; }
+.canvas-inner {
+  min-height: 100%; display: flex; align-items: flex-start; justify-content: flex-start; overflow-x: auto;
+}
+#canvas-container {
+  position: relative; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+  overflow: visible; min-height: 400px; display: flex; flex-direction: column;
+}
+.sl-title-row {
+  display: flex; background: #37474f; color: #fff; border-radius: 8px 8px 0 0; min-height: 44px;
+  position: sticky; top: 0; z-index: 20;
+}
+.sl-title-row .corner {
+  width: 100px; min-width: 100px; border-right: 1px solid #546e7a;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: #b0bec5; letter-spacing: 1px;
+}
+.sl-title-row .h-cell {
+  flex: 1; min-width: 140px; padding: 10px 6px; text-align: center;
+  font-size: 13px; font-weight: 700; border-right: 1px solid #546e7a;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.sl-title-row .h-cell:last-child { border-right: none; }
+.sl-title-row .h-cell input {
+  background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,0.3);
+  color: #fff; font-size: 13px; font-weight: 700; text-align: center; width: 90px; font-family: inherit;
+}
+.sl-title-row .h-cell input:focus { outline: none; border-bottom-color: #fff; }
+.sl-title-row .h-cell .del-lane-btn {
+  background: #c62828; color: #fff; border: none; border-radius: 50%;
+  width: 18px; height: 18px; font-size: 10px; line-height: 18px; cursor: pointer; flex-shrink: 0; text-align: center;
+}
+.sl-body { display: flex; flex: 1; }
+.sl-body .step-label-col {
+  width: 100px; min-width: 100px; display: flex; flex-direction: column; border-right: 1px solid #d0d5dc;
+  position: relative;
+}
+.sl-body .step-label-col .num-cell {
+  min-height: 70px; display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: #78909c; border-bottom: 1px solid #e8ecf0; gap: 4px;
+}
+.sl-body .step-label-col .num-cell:last-child { border-bottom: none; }
+.sl-col {
+  flex: 1; min-width: 140px; display: flex; flex-direction: column; border-right: 1px solid #d0d5dc;
+  position: relative;
+}
+.sl-col:last-child { border-right: none; }
+.sl-col .step-slot {
+  min-height: 70px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 6px; border-bottom: 1px solid #e8ecf0; position: relative;
+}
+.sl-col .step-slot:last-child { border-bottom: none; }
+.step-card {
+  background: #fff; border: 1px solid #90a4ae; border-radius: 6px; padding: 6px 10px;
+  min-width: 80px; max-width: 160px; min-height: 36px; position: relative;
+  cursor: pointer; user-select: none; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  transition: box-shadow 0.12s; display: flex; flex-direction: column; align-items: center;
+}
+.step-card:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.12); }
+.step-card .num {
+  position: absolute; top: -7px; left: -7px; background: #1565c0; color: #fff;
+  border-radius: 50%; width: 20px; height: 20px; font-size: 10px; line-height: 20px; text-align: center; font-weight: 700;
+}
+.step-card .del-step {
+  position: absolute; top: -7px; right: -7px; background: #e53935; color: #fff;
+  border: none; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; line-height: 18px;
+  cursor: pointer; display: none; text-align: center;
+}
+.step-card:hover .del-step { display: block; }
+.step-card .text { font-size: 12px; line-height: 1.35; text-align: center; padding: 2px 0; word-break: break-word; }
+.step-slot .add-step-slot-btn {
+  background: #4caf50; color: #fff; border: none; border-radius: 50%;
+  width: 24px; height: 24px; font-size: 14px; line-height: 24px; cursor: pointer; text-align: center;
+  flex-shrink: 0; opacity: 0.5; transition: opacity 0.15s;
+}
+.step-slot .add-step-slot-btn:hover { opacity: 1; }
+#connections-svg {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10;
+}
+.data-section { padding: 12px; background: #f5f5f5; border-top: 1px solid #ddd; }
+.data-section summary { cursor: pointer; font-size: 12px; color: #666; }
+.data-section textarea { width: 100%; min-height: 80px; font-family: "Consolas","Courier New",monospace; font-size: 11px; padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+.modal-overlay {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.35);
+  z-index: 1000; align-items: center; justify-content: center;
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: #fff; border-radius: 10px; padding: 24px; min-width: 340px; max-width: 500px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.18);
+}
+.modal h3 { margin-bottom: 12px; font-size: 16px; }
+.modal label { display: block; font-size: 13px; margin: 8px 0 4px; }
+.modal select, .modal input[type="text"], .modal textarea {
+  width: 100%; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; font-size: 13px; font-family: inherit;
+}
+.modal textarea { resize: vertical; min-height: 50px; }
+.modal .actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+.modal .actions button { padding: 7px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.modal .actions .btn-cancel { background: #e0e0e0; color: #333; }
+.modal .actions .btn-confirm { background: #1565c0; color: #fff; }
+@media (max-width: 768px) {
+  body { flex-direction: column; }
+  .toolbar { width: 100%; min-width: unset; flex-direction: row; flex-wrap: wrap; padding: 10px; max-height: 140px; }
+  .toolbar h2 { width: 100%; }
+  .toolbar .section { flex: 1; min-width: 100px; }
+  .canvas-wrap { padding: 12px; }
+  .sl-title-row .corner, .sl-body .step-label-col { width: 60px; min-width: 60px; }
+  .sl-title-row .h-cell, .sl-col { min-width: 100px; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h2>泳道图编辑器</h2>
+  <div class="section">
+    <div class="section-title">泳道（角色）</div>
+    <button onclick="addLane()">+ 添加泳道</button>
+    <button id="addRowBtn" onclick="addRow()">+ 添加行</button>
+  </div>
+  <div class="section">
+    <div class="section-title">步骤</div>
+    <button onclick="openAddStepModal()">+ 添加步骤</button>
+    <button onclick="openConnectModal()">&#128279; 添加连接</button>
+  </div>
+  <div class="section">
+    <div class="section-title">操作</div>
+    <button class="primary" onclick="render()">&#128260; 刷新画布</button>
+    <button onclick="exportImage()">&#128248; 导出为PNG</button>
+    <button onclick="exportVisio()">&#128209; 导出Visio(.vdx)</button>
+    <button onclick="clearAll()" class="danger">&#128465; 清空</button>
+  </div>
+  <div class="section" style="margin-top:auto;">
+    <button onclick="loadFromData()">&#128218; 加载JSON数据</button>
+    <button onclick="loadSample()">&#128196; 载入示例</button>
+  </div>
+</div>
+<div class="canvas-wrap" id="canvasWrap">
+  <div class="canvas-inner">
+    <div id="canvas-container"></div>
+  </div>
+</div>
+<details class="data-section">
+  <summary>JSON 数据</summary>
+  <textarea id="jsonData" placeholder='{"title":"...","lanes":[""],"rowLabels":[""],"steps":[],"connections":[]}'></textarea>
+</details>
+<div class="modal-overlay" id="addStepModal">
+  <div class="modal">
+    <h3>添加步骤</h3>
+    <label>所属泳道</label>
+    <select id="addStepLane"></select>
+    <label>所在行</label>
+    <select id="addStepRow"><option value="-1">最后一行</option></select>
+    <label>步骤内容</label>
+    <textarea id="addStepText" placeholder="输入步骤描述..."></textarea>
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal('addStepModal')">取消</button>
+      <button class="btn-confirm" onclick="confirmAddStep()">添加</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="editStepModal">
+  <div class="modal">
+    <h3>编辑步骤</h3>
+    <label>步骤内容</label>
+    <textarea id="editStepText" placeholder="输入步骤描述..."></textarea>
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal('editStepModal')">取消</button>
+      <button class="btn-confirm" onclick="confirmEditStep()">保存</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="connectModal">
+  <div class="modal">
+    <h3>添加连接（箭头）</h3>
+    <label>从步骤</label>
+    <select id="connectFrom"></select>
+    <label>到步骤</label>
+    <select id="connectTo"></select>
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal('connectModal')">取消</button>
+      <button class="btn-confirm" onclick="confirmConnect()">添加连接</button>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+var data = {
+  title: "采购控制流程图",
+  lanes: ["需求部门", "采购部", "财务部", "总经理"],
+  rowLabels: ["步骤1", "步骤2", "步骤3"],
+  steps: [
+    { id: "s0", lane: 0, row: 0, text: "提出采购申请" },
+    { id: "s1", lane: 0, row: 1, text: "部门主管审批" },
+    { id: "s2", lane: 1, row: 1, text: "采购员接收申请" },
+    { id: "s3", lane: 1, row: 2, text: "采购部审核" },
+    { id: "s4", lane: 2, row: 2, text: "预算审核" },
+    { id: "s5", lane: 3, row: 2, text: "总经理审批" }
+  ],
+  connections: [
+    { from: "s0", to: "s1" },
+    { from: "s1", to: "s2" },
+    { from: "s2", to: "s3" },
+    { from: "s3", to: "s4" },
+    { from: "s4", to: "s5" }
+  ],
+  _nextId: 6
+};
+
+var LANE_COLORS = ["#E8F5E9","#E3F2FD","#FFF3E0","#F3E5F5","#E0F7FA","#FFF8E1","#FBE9E7","#EFEBE9"];
+
+function uid(){return "s"+(data._nextId++);}
+function getStep(id){return data.steps.find(function(s){return s.id===id;});}
+function stepLabel(s){
+  var ls=data.steps.filter(function(st){return st.lane===s.lane&&st.row===s.row;});
+  return "["+(s.lane+1)+"."+(s.row+1)+"."+(ls.indexOf(s)+1)+"] "+s.text.substring(0,24);
+}
+function updateJSON(){document.getElementById("jsonData").value=JSON.stringify(data,null,2);}
+
+function closeModal(id){document.getElementById(id).classList.remove("active");}
+function openModal(id){document.getElementById(id).classList.add("active");}
+
+function openAddStepModal(){
+  var sel=document.getElementById("addStepLane");
+  sel.innerHTML=data.lanes.map(function(l,i){return '<option value="'+i+'">'+l+'</option>';}).join("");
+  var rs=document.getElementById("addStepRow");
+  rs.innerHTML='<option value="-1">最后一行</option>'+data.rowLabels.map(function(l,i){return '<option value="'+i+'">'+l+'</option>';}).join("");
+  document.getElementById("addStepText").value="";
+  openModal("addStepModal");
+}
+function confirmAddStep(){
+  var lane=parseInt(document.getElementById("addStepLane").value);
+  var row=parseInt(document.getElementById("addStepRow").value);
+  var text=document.getElementById("addStepText").value.trim();
+  if(!text){alert("请输入步骤内容");return;}
+  data.steps.push({id:uid(),lane:lane,row:row<0?data.rowLabels.length-1:row,text:text});
+  closeModal("addStepModal");updateJSON();render();
+}
+
+var _editId=null;
+function openEditStepModal(id){
+  _editId=id;
+  var s=getStep(id);if(!s)return;
+  document.getElementById("editStepText").value=s.text;openModal("editStepModal");
+}
+function confirmEditStep(){
+  var text=document.getElementById("editStepText").value.trim();
+  if(!text){alert("内容不能为空");return;}
+  var s=getStep(_editId);if(s)s.text=text;
+  closeModal("editStepModal");updateJSON();render();
+}
+
+function openConnectModal(){
+  var opts=data.steps.map(function(s){return '<option value="'+s.id+'">'+stepLabel(s)+'</option>';}).join("");
+  document.getElementById("connectFrom").innerHTML=opts;
+  document.getElementById("connectTo").innerHTML=opts;
+  openModal("connectModal");
+}
+function confirmConnect(){
+  var from=document.getElementById("connectFrom").value;
+  var to=document.getElementById("connectTo").value;
+  if(from===to){alert("不能连接到自身");return;}
+  if(data.connections.some(function(c){return c.from===from&&c.to===to;})){alert("该连接已存在");return;}
+  data.connections.push({from:from,to:to});
+  closeModal("connectModal");updateJSON();render();
+}
+
+function addLane(){
+  var name=prompt("请输入泳道名称：","新角色");if(!name)return;
+  data.lanes.push(name);updateJSON();render();
+}
+function addRow(){
+  var name=prompt("请输入行标签：");if(!name)return;
+  data.rowLabels.push(name);updateJSON();render();
+}
+
+function deleteLane(i){
+  if(!confirm("确定删除 \""+data.lanes[i]+"\"？"))return;
+  var ids=data.steps.filter(function(s){return s.lane===i;}).map(function(s){return s.id;});
+  data.steps=data.steps.filter(function(s){return s.lane!==i;});
+  data.connections=data.connections.filter(function(c){return ids.indexOf(c.from)===-1&&ids.indexOf(c.to)===-1;});
+  data.lanes.splice(i,1);
+  data.steps.forEach(function(s){if(s.lane>i)s.lane--;});
+  updateJSON();render();
+}
+function deleteStep(id){
+  if(!confirm("确定删除此步骤？"))return;
+  data.steps=data.steps.filter(function(s){return s.id!==id;});
+  data.connections=data.connections.filter(function(c){return c.from!==id&&c.to!==id;});
+  updateJSON();render();
+}
+function deleteRow(i){
+  if(!confirm("确定删除第"+(i+1)+"行？"))return;
+  var ids=data.steps.filter(function(s){return s.row===i;}).map(function(s){return s.id;});
+  data.steps=data.steps.filter(function(s){return s.row!==i;});
+  data.connections=data.connections.filter(function(c){return ids.indexOf(c.from)===-1&&ids.indexOf(c.to)===-1;});
+  data.rowLabels.splice(i,1);
+  data.steps.forEach(function(s){if(s.row>i)s.row--;});
+  updateJSON();render();
+}
+
+function clearAll(){
+  if(!confirm("清空所有数据？"))return;
+  data={title:"新流程图",lanes:["角色1","角色2"],rowLabels:["步骤1"],steps:[],connections:[],_nextId:0};
+  updateJSON();render();
+}
+function loadFromData(){
+  try{
+    var d=JSON.parse(document.getElementById("jsonData").value);
+    if(!d.lanes||!Array.isArray(d.steps)){alert("格式不正确");return;}
+    data=d;if(!data._nextId)data._nextId=data.steps.length;
+    if(!data.connections)data.connections=[];
+    if(!data.rowLabels)data.rowLabels=["步骤1"];
+    if(!data.title)data.title="泳道流程图";
+    updateJSON();render();
+  }catch(e){alert("JSON解析失败: "+e.message);}
+}
+function loadSample(){
+  data={
+    title:"采购控制流程图",
+    lanes:["需求部门","采购部","财务部","总经理"],
+    rowLabels:["提出需求","审批","执行"],
+    steps:[
+      {id:"s0",lane:0,row:0,text:"提出采购申请"},
+      {id:"s1",lane:0,row:1,text:"部门主管审批"},
+      {id:"s2",lane:1,row:1,text:"采购员接收"},
+      {id:"s3",lane:1,row:2,text:"采购部审核"},
+      {id:"s4",lane:2,row:2,text:"预算审核"},
+      {id:"s5",lane:3,row:2,text:"总经理审批"}
+    ],
+    connections:[
+      {from:"s0",to:"s1"},{from:"s1",to:"s2"},{from:"s2",to:"s3"},{from:"s3",to:"s4"},{from:"s4",to:"s5"}
+    ],
+    _nextId:6
+  };
+  updateJSON();render();
+}
+
+function render(){
+  var c=document.getElementById("canvas-container");c.innerHTML="";
+  if(data.lanes.length===0||data.rowLabels.length===0){
+    c.innerHTML='<div style="padding:40px;text-align:center;color:#999;">请先添加泳道和行</div>';return;
+  }
+  var maxRows=data.rowLabels.length;
+  var tr=document.createElement("div");tr.className="sl-title-row";
+  var corner=document.createElement("div");corner.className="corner";corner.textContent="角色 \\ 步骤";tr.appendChild(corner);
+  data.lanes.forEach(function(name,li){
+    var cell=document.createElement("div");cell.className="h-cell";
+    cell.style.background=LANE_COLORS[li%LANE_COLORS.length];
+    var inp=document.createElement("input");inp.type="text";inp.value=name;
+    inp.addEventListener("change",function(){data.lanes[li]=inp.value;updateJSON()});
+    cell.appendChild(inp);
+    var dl=document.createElement("button");dl.className="del-lane-btn";dl.textContent="x";
+    dl.addEventListener("click",function(e){e.stopPropagation();deleteLane(li);});cell.appendChild(dl);
+    tr.appendChild(cell);
+  });
+  c.appendChild(tr);
+  var body=document.createElement("div");body.className="sl-body";body.style.position="relative";
+  var lc=document.createElement("div");lc.className="step-label-col";
+  for(var r=0;r<maxRows;r++){
+    var nc=document.createElement("div");nc.className="num-cell";
+    var sp=document.createElement("span");sp.textContent=data.rowLabels[r];nc.appendChild(sp);
+    var dr=document.createElement("button");dr.textContent="x";
+    dr.style.cssText="background:none;border:none;color:#c62828;cursor:pointer;font-size:11px;padding:0 2px;";
+    dr.title="删除此行";dr.addEventListener("click",function(r2){return function(e){e.stopPropagation();deleteRow(r2);};}(r));nc.appendChild(dr);
+    var ar=document.createElement("button");ar.textContent="+";
+    ar.style.cssText="background:#4caf50;border:none;color:#fff;border-radius:50%;width:18px;height:18px;font-size:10px;line-height:18px;cursor:pointer;flex-shrink:0;";
+    ar.title="在此行添加步骤";
+    ar.addEventListener("click",function(r2){return function(){
+      var text=prompt("步骤内容：");if(!text)return;
+      var lane=data.lanes.length===1?0:parseInt(prompt("输入泳道编号(0-"+(data.lanes.length-1)+"):")||"0");
+      if(lane>=0&&lane<data.lanes.length){data.steps.push({id:uid(),lane:lane,row:r2,text:text});updateJSON();render();}
+    };}(r));
+    nc.appendChild(ar);lc.appendChild(nc);
+  }
+  body.appendChild(lc);
+  data.lanes.forEach(function(_,li){
+    var col=document.createElement("div");col.className="sl-col";
+    col.style.background=LANE_COLORS[li%LANE_COLORS.length];
+    for(var r=0;r<maxRows;r++){
+      var slot=document.createElement("div");slot.className="step-slot";slot.dataset.lane=li;slot.dataset.row=r;
+      var rs=data.steps.filter(function(s){return s.lane===li&&s.row===r;});
+      rs.forEach(function(st){
+        var card=document.createElement("div");card.className="step-card";card.dataset.stepId=st.id;
+        var num=document.createElement("div");num.className="num";
+        num.textContent=data.steps.filter(function(s){return s.lane===li&&s.row===r;}).indexOf(st)+1;card.appendChild(num);
+        var ds=document.createElement("button");ds.className="del-step";ds.textContent="x";
+        ds.addEventListener("click",function(id){return function(e){e.stopPropagation();deleteStep(id);};}(st.id));card.appendChild(ds);
+        var td=document.createElement("div");td.className="text";td.textContent=st.text;
+        td.addEventListener("click",function(id){return function(){openEditStepModal(id);};}(st.id));card.appendChild(td);
+        slot.appendChild(card);
+      });
+      var ab=document.createElement("button");ab.className="add-step-slot-btn";ab.textContent="+";
+      ab.title="在此位置添加步骤";
+      ab.addEventListener("click",function(li2,r2){return function(){
+        var text=prompt("步骤内容：");if(!text)return;
+        data.steps.push({id:uid(),lane:li2,row:r2,text:text});updateJSON();render();
+      };}(li,r));
+      slot.appendChild(ab);col.appendChild(slot);
+    }
+    body.appendChild(col);
+  });
+  c.appendChild(body);
+  var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.id="connections-svg";c.appendChild(svg);
+  requestAnimationFrame(function(){drawConnections(svg);});
+  updateJSON();
+  document.getElementById("addRowBtn").textContent="+ 添加行（"+(data.rowLabels.length+1)+"）";
+}
+
+function drawConnections(svg){
+  var container=document.getElementById("canvas-container");
+  svg.setAttribute("width",container.scrollWidth);svg.setAttribute("height",container.scrollHeight);svg.innerHTML="";
+  data.connections.forEach(function(conn){
+    var fromEl=container.querySelector('[data-step-id="'+conn.from+'"]');
+    var toEl=container.querySelector('[data-step-id="'+conn.to+'"]');
+    if(!fromEl||!toEl)return;
+    var fR=fromEl.getBoundingClientRect(),tR=toEl.getBoundingClientRect(),cR=container.getBoundingClientRect();
+    var fs=getStep(conn.from),ts=getStep(conn.to);if(!fs||!ts)return;
+    var x1=fR.left-cR.left+fR.width/2,y1=fR.top-cR.top+fR.height;
+    var x2=tR.left-cR.left+tR.width/2,y2=tR.top-cR.top;
+    var isCross=fs.lane!==ts.lane;
+    if(isCross){
+      var midY=(y1+y2)/2;
+      var p=document.createElementNS("http://www.w3.org/2000/svg","path");
+      p.setAttribute("d","M "+x1+" "+y1+" L "+x1+" "+midY+" L "+x2+" "+midY+" L "+x2+" "+y2);
+      p.setAttribute("stroke","#e53935");p.setAttribute("stroke-width","1.8");p.setAttribute("fill","none");p.setAttribute("stroke-dasharray","5,3");
+      svg.appendChild(p);
+      var ah=document.createElementNS("http://www.w3.org/2000/svg","path");
+      ah.setAttribute("d","M "+x2+" "+y2+" L "+(x2-6)+" "+(y2+9)+" L "+(x2+6)+" "+(y2+9)+" Z");ah.setAttribute("fill","#e53935");svg.appendChild(ah);
+    }else{
+      var p=document.createElementNS("http://www.w3.org/2000/svg","path");
+      p.setAttribute("d","M "+x1+" "+y1+" L "+x2+" "+y2);
+      p.setAttribute("stroke","#546e7a");p.setAttribute("stroke-width","1.5");p.setAttribute("fill","none");
+      svg.appendChild(p);
+      var ah=document.createElementNS("http://www.w3.org/2000/svg","path");
+      ah.setAttribute("d","M "+x2+" "+y2+" L "+(x2-6)+" "+(y2+9)+" L "+(x2+6)+" "+(y2+9)+" Z");ah.setAttribute("fill","#546e7a");svg.appendChild(ah);
+    }
+  });
+}
+
+function exportImage(){
+  var container=document.getElementById("canvas-container");
+  html2canvas(container,{scale:2,backgroundColor:"#fff",useCORS:true}).then(function(canvas){
+    var a=document.createElement("a");a.download=(data.title||"swimlane")+".png";a.href=canvas.toDataURL("image/png");a.click();
+  }).catch(function(err){alert("导出失败: "+err.message);});
+}
+
+function exportVisio(){
+  var jsonStr=JSON.stringify(data,null,2);
+  var blob=new Blob([jsonStr],{type:"application/json"});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  var filename=(data.title||"swimlane")+".json";
+  a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
+  alert("JSON已下载为 "+filename+"\n\n然后在项目目录执行:\n  python generate_visio_vdx.py "+filename+"\n\n即可生成 .vdx 文件用 Visio 打开编辑");
+}
+
+document.addEventListener("DOMContentLoaded",function(){
+  updateJSON();render();var rt;
+  window.addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(function(){var s=document.getElementById("connections-svg");if(s)drawConnections(s);},200);});
+});
+</script>
+</body>
+</html>
